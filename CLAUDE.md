@@ -1,0 +1,84 @@
+# CLAUDE.md
+
+Guidance for working in this repo. See `README.md` for the product overview and deploy steps.
+
+## Layout
+
+- `public/index.html` – the whole frontend: CSS in `<style>` blocks, all logic in one `<script>` block. No build step, no framework. Served as static files by Vercel (`vercel.json` sets `outputDirectory: public`).
+- `api/*.js` – Vercel Node functions (ESM, `export default handler(req, res)`). `lib/supabase.js` holds shared server helpers. Files outside `public/` are never served.
+- `supabase/schema.sql` – the database. If you add a table or policy, add it here (idempotent: `if not exists` / `drop policy if exists`).
+- `GreenLight.html` – the original claude.ai Artifact prototype (uses `window.claude`). Kept for reference only; don't edit it for app changes.
+- `GreenLight PRD.docx` – source of truth for features, rules and acceptance criteria. Read it (unzip `word/document.xml`) before changing behaviour. On Windows, set `PYTHONIOENCODING=utf8` when printing its text.
+- No tests and no git repo yet. `npm run dev` runs the local server (`scripts/dev.js`).
+
+## Frontend code map (`public/index.html`)
+
+Everything lives inside one `{ ... }` block in the script. Code is deliberately terse: one-letter globals, long single-line functions, template strings for HTML. Keep that style when editing; don't reformat or split into files unless asked.
+
+- **Helpers** (top): `$` getElementById, `esc` HTML escape, `iso`/`D`/`today`/`add`/`addM`/`days`/`fd` date utils (dates are `YYYY-MM-DD` strings, parsed at noon to dodge timezone shifts), `n0`/`rm` number and RM formatting, `uid`, `pl` pluraliser.
+- **Data tables**:
+  - `Z` – the five zones.
+  - `C` – checks: `id, z(zone), name, must(1=must pass), how[], fix, cam(camera subject or ''), bm(Bahasa Malaysia name for the bengkel message), only('ev' = hidden for EVs, 'evonly' = EVs only)`.
+  - `M` – service items `[id, name, km interval, month interval]` (0 = not used). `Mn` maps id → name.
+  - `L` – warning lights `[name, colour class, svg paths, severity, meaning, what to do]`.
+  - `FU`, `TR`, `NCD`, `GR` – fuel types, transmissions, NCD steps, fuel grades (`GR` keys match the data.gov.my `fuelprice` fields).
+  - `IDEAS`, `SUBJ`, `NEED` – goal ideas, camera subjects, bengkel search terms (search text is BM).
+- **State**: `S` (persisted; shape defined by `blank()`; there is no sample data), plus UI globals `tab, zone, how, subj, shot, res, busy, err, need, area, cur`, and account globals `cfg` (from `/api/config`), `sb` (Supabase client or null), `me` (user id), `email`, `ready`, `left` (photo checks left).
+- **Persistence**: `save(...keys)` writes all of `S` to `localStorage['greenlight-1']`, queues the named top-level keys, then calls `render()`. `flush()` upserts queued keys to `user_data` when signed in and `ready`. `pull()` runs after sign-in: if `localStorage['greenlight-owner']` belongs to another user, the local copy and car photo are wiped first; then account data replaces local data, and an empty account receives the local data only if it has a car. Always call `save` with the keys you changed. When adding a new top-level key to `S`, add it to `blank()` – it syncs automatically.
+- **Car photo** (outside `S` because of its size, but synced): cropped 1280x720 JPEG in `carPhoto` / `localStorage['greenlight-car-photo']`, original (max 1600px) in `localStorage['greenlight-car-photo-src']`. They sync as `user_data` rows `photo` and `photosrc`: queue them with `q.photo=q.photosrc=1;flush()`; `flush()` deletes a row whose value is empty. `setCarPhoto` resizes, then `crop(src)` opens the crop dialog (drag, slider, pinch, wheel, arrow keys).
+- **Device-only storage** (never synced): fuel price cache `localStorage['greenlight-fuel']` (`FUEL`).
+- **Rules**: `st(c)` check status (`'' | ok | bad | ask | old`), `tripKm`, `end` (return or departure date), `odo` (estimated mileage), `plan`, `due(id)` (service status `over | trip | soon | ok | none`), `dues`, `verdict()` (returns `{h, p, b, a, l, w}` = heading, text, blockers, ask-bengkel, left-to-do, warnings), `zs(zone)`, `exp(date, soonDays)` expiry tag, `grade()`, `price()`.
+- **Views**: `vTrip`, `vScan`, `vLog` (service history and due list), `vFuel` (mileage and fuel and spending), `vShop` (trusted bengkel and search; breakdown help is only in the header dialog), `vGoal`, `vPast` (past trips, tab `trips` labelled History), `vCar`, `vAuth`, mapped in `views` (`car` is reached from the header, not the bottom nav). Helpers `carSvg`, `checkRow`, `papers`, `msg()` (BM bengkel message), `pList()` (search results), `sosHtml()` (breakdown help, shared by the Bengkel tab and the header dialog). `render()` rebuilds `#nav` and `#main` innerHTML and restores focus and chip scroll.
+- **Sign-in gate**: an account is required. `render()` shows a Loading screen until `known` (first auth event), then `vAuth` whenever `me` is empty (or `am==='reset'`), and hides the nav and the header buttons (Breakdown, My car, Sign out) on that page. `/api/config` is cached in `localStorage['greenlight-cfg']` so a signed-in user can open the app offline.
+- **Forms**: `F[name](arg)` returns `{t: title, f: fields, s: save fn (may be async), b?: button label, x?: extra HTML after the buttons}`. Field = `[key, label, type, value, {req, min, max, step, ph, h, o, ac}]` (`ac` = autocomplete). `s` returns a string to show an error. A field of type `'html'` puts its label (raw HTML) in the form, e.g. the trip form's Work out distance button. Opened with `openForm(name, arg)` into the single `<dialog id="dlg">`.
+- **Login page** (`#login`, `vAuth`): mode `am` = `in | up | forgot | reset | sent | sentreset`, typed email kept in `aem`, `back` = the tab to return to. Open it with a button `data-a="login" data-v="in|up"`. The `#auth` form is submitted by `auth()`, which maps Supabase errors to plain English with `aMsg()`. A password-reset link fires `PASSWORD_RECOVERY`, which opens the page in `reset` mode.
+- **Actions**: one delegated click listener dispatches `data-a`, `data-i`, `data-v` to `A[action](i, v, el)`. To add a button, give it `data-a` and add a handler to `A`.
+- **Fuel and spending**: `S.spend` entries `{id, date, type, rm, odo, litres, full, note}` (types in `SP`), forms `fill` and `cost`, `kmpl()` (real km/l from consecutive full tanks, last 5), `spendHtml()` (Service tab, under Mileage). Service costs come from `S.logs`.
+- **Reminders**: `reminders()` lists upcoming dates (road tax, insurance, licences, `dues()` dates, trip day); `rsync()` (called by `save()` and `pull()`) stores them in `S.remind.items` and queues the row when they change. `S.remind.on` is the user's email setting. The emails themselves come from `api/reminders.js`.
+- **Trip route**: action `route` calls `/api/route`, fills the distance and keeps `{km, mins}` in `rt`; the trip form saves `S.trip.mins` only if the distance and places are unchanged. `hm(mins)` formats driving time. `S.trip.toll` is one way.
+- **R&R stops**: `public/rr.json` (from OpenStreetMap, `[lat, lng, 1 R&R | 0 lay-by, name, toilets]`, cached offline by `sw.js`) is matched on the device to `S.trip.path` (the light route line saved by Work out distance) in `stopsOn()`: within 2 km (R&R) or 1 km (lay-by), on the left side of the road, dropping stops whose name says the other direction, merging duplicates within 3 km. `stopsHtml()` marks the stop nearest each 2 hours of driving. To refresh the data, re-run an Overpass query for `highway=services` and `highway=rest_area` in Malaysia.
+- **Traffic tips**: `FEST` holds estimated festival dates (update yearly); `tipsHtml()` gives festive, Friday, Sunday-return and EV tips.
+- **Server calls**: `authed()` returns the `Authorization: Bearer` header for the current session. `search()` → `/api/places`; `analyse()` → `/api/photo-check` (photo resized to 1280px JPEG by `setShot`, sent as base64). Both require sign-in and show a sign-in button in their error note.
+- **Startup**: `start()` renders from the URL hash; then `/api/config` is fetched, the Supabase client is created and `onAuthStateChange` drives `me`/`pull()`. The service worker (`public/sw.js`) caches the shell for offline use; bump its `CACHE` name when you change cached file names.
+
+## Server (`api/`)
+
+- Every function that costs money (`places`, `photo-check`) checks the user's Supabase access token with `getUser(req)` first. There is no service-role key anywhere: server database calls run as the user via `rest(path, token)`, so row-level security applies.
+- `photo-check` counts this month's `photo_checks` rows, inserts one, then calls Claude (`@anthropic-ai/sdk`, `client.beta.messages.create`, model `claude-opus-5-5`, effort `medium`, `fallbacks: 'default'` with beta `server-side-fallback-2026-07-01`, JSON-schema output). It treats a `refusal` stop reason or unparseable output as "Can't tell". Keep the system prompt rules in sync with the product rules below.
+- `places` restricts results to Malaysia, or biases within 15 km of a location sent by the page. Never log or store the location.
+- `route` geocodes with Nominatim (Malaysia only, one request at a time, identifying User-Agent as their policy requires) and routes with the public OSRM server. Signed-in users only; never log the places.
+- `reminders` runs from Vercel Cron (`vercel.json`) and only with `Authorization: Bearer $CRON_SECRET`. It reads users through the `security definer` function `reminder_list(key)`, which checks the SHA-256 of the key against `private.app_secret` (no service-role key). It sends at 30, 14, 7, 1 and 0 days, one email per user, via Resend (`fetch`, no SDK). Never log addresses.
+- Env vars: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_PLACES_KEY`, `ANTHROPIC_API_KEY`, `PHOTO_CHECKS_PER_MONTH`, `RESEND_API_KEY`, `REMINDER_FROM`, `CRON_SECRET`, optional `APP_URL`. Missing keys turn features off (`/api/config` reports which are on); they must not crash a function.
+
+## Product rules to protect
+
+These come from the PRD. Don't weaken them without being asked:
+
+- The trip result is rule-based and deterministic. AI can add a problem; it must never clear one or mark a check as passed.
+- One failed must-pass check, an open "Stop driving" problem, an overdue engine-oil service, or road tax/insurance expiring before return always gives "Don't go yet".
+- A must-pass check passed more than 7 days before departure counts as not done.
+- A repair does not clear the result by itself; the user re-does the check.
+- The camera never says "Pass" – the best answer is "Nothing obvious in this photo". Low confidence becomes "Can't tell" (a "Stop driving" stays even at low confidence, erring safe).
+- Warning-light guide and breakdown numbers (999, PLUSLine 1800-88-0000) must work offline.
+- Bonnet checks show the engine-off / cold-engine safety note first.
+- EVs: hide oil, belts and oil service; show the charging-plan check.
+- Driver licences: if every listed driver's licence has expired by departure, the result is "Don't go yet". A licence expiring before the return date is only a warning.
+- Never collect IC numbers. The plate, chassis and engine numbers are optional.
+
+## UI conventions
+
+- Colours are CSS tokens on `:root` using `light-dark()`. Logo colours: deep green green gradient (`--grad`, `--glow`; `--road` #04622a for flat uses) with a lime gradient on `.main`; the header is the dark green gradient and the Trip hero (`.hero`) is a light mint gradient (dark in dark mode) so they stay distinct; the header logo `public/logo.png` has a transparent background; header logo `public/logo.png`, app icons `public/icon-*.png`) for the field, `--sun` only for the single main action per screen (`.main`). Red/amber/green (`--bad`/`--warn`/`--ok`) only for results.
+- Fonts: Barlow and Barlow Semi Condensed from Google Fonts.
+- Touch targets ≥ 44px; mobile-first with a 900px breakpoint for the two-column layout and top nav.
+- Copy is plain, short English for non-mechanics; Malaysian terms (bengkel, balik kampung, road tax, JPJ, RM) are used as-is. Text sent to a bengkel is in Bahasa Malaysia.
+- Escape any user-entered or server-returned text with `esc()` before putting it in HTML.
+- Accessibility: keep `aria-pressed`, `aria-current`, `aria-live`, focus restore in `render()`, and `prefers-reduced-motion`.
+
+## Testing changes
+
+No automated tests. Run `npm run dev` and check at phone width and desktop width, in light and dark mode:
+
+- Signed out: only the login page shows (no nav or header buttons). Sign up, confirm the email, sign in: an empty account starts with "Add my car"; every verdict state can be reached; Electric changes the checklist; forms validate; the Bengkel message updates from failed checks. Sign out returns to the login page and clears the device copy.
+- Signed in (needs Supabase values in `.env`): create an account, edit the car, reload in another browser and sign in – the data appears. Delete all my data clears the rows.
+- Photo check and bengkel search with keys set; without keys they show a clear "not set up" message.
+- Offline (DevTools → Network → Offline, after one load): the app still opens and the checklist works.
