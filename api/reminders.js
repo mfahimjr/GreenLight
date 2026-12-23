@@ -27,19 +27,20 @@ export default async function handler(req, res) {
   for (const u of users) {
     const items = (u.remind?.items || []).filter(i => typeof i?.date === 'string' && DAYS.includes(left(i.date))).sort((a, b) => a.date.localeCompare(b.date));
     if (!u.email || !items.length) continue;
-    const car = u.car?.name || 'your car';
+    // Older accounts still have a `car` row; newer ones put the vehicle name in each item when there is more than one.
+    const car = u.car?.name ? ' for ' + u.car.name : '';
     const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#17191c">
-<p style="margin:0 0 12px"><b style="color:#025314">GreenLight</b> reminder for ${esc(car)}${u.car?.plate ? ' (' + esc(u.car.plate) + ')' : ''}:</p>
+<p style="margin:0 0 12px"><b style="color:#025314">GreenLight</b> reminder${esc(car)}:</p>
 <ul style="margin:0 0 16px;padding-left:20px">${items.map(i => `<li>${esc(i.what)} <b>${when(left(i.date))}</b>, ${fd(i.date)}</li>`).join('')}</ul>
 <p style="margin:0 0 16px"><a href="${APP}" style="background:#9de011;color:#17191c;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Open GreenLight</a></p>
-<p style="margin:0;color:#5a5e64;font-size:13px">You get this because email reminders are on. Turn them off in GreenLight: My car, Account and data.</p></div>`;
+<p style="margin:0;color:#5a5e64;font-size:13px">You get this because email reminders are on. Turn them off in GreenLight: Settings, Email reminders.</p></div>`;
     const s = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: process.env.REMINDER_FROM || 'GreenLight <onboarding@resend.dev>',
         to: [u.email],
-        subject: items.length === 1 ? `GreenLight: ${items[0].what} ${when(left(items[0].date))}` : `GreenLight: ${items.length} reminders for ${car}`,
+        subject: items.length === 1 ? `GreenLight: ${items[0].what} ${when(left(items[0].date))}` : `GreenLight: ${items.length} reminders${car}`,
         html,
       }),
     }).catch(() => null);

@@ -1,7 +1,7 @@
 -- GreenLight database. Run once in Supabase: SQL Editor -> New query -> paste -> Run.
 -- Every table uses row-level security: a signed-in user can only see and change their own rows.
 
--- One row per user per app section (car, trip, checks, logs, issues, goals, shops, trips, drivers, plan, meta).
+-- One row per user per app section (vehicles, active, goals, shops, drivers, remind, meta) and per vehicle photo (photo:<id>, photosrc:<id>).
 create table if not exists public.user_data (
   user_id    uuid        not null default auth.uid() references auth.users (id) on delete cascade,
   key        text        not null check (char_length(key) between 1 and 40),
@@ -58,9 +58,16 @@ begin
     raise exception 'not allowed';
   end if;
   return query
-    select u.email::text, c.value, r.value
+    -- car: the only vehicle's details when there is one (items name the vehicle when there are more),
+    -- or the old per-car 'car' row for accounts not yet moved to 'vehicles'.
+    select u.email::text,
+           case when v.value is null then c.value
+                when jsonb_typeof(v.value) = 'array' and jsonb_array_length(v.value) = 1 then v.value -> 0 -> 'car'
+           end,
+           r.value
     from public.user_data r
     join auth.users u on u.id = r.user_id
+    left join public.user_data v on v.user_id = r.user_id and v.key = 'vehicles'
     left join public.user_data c on c.user_id = r.user_id and c.key = 'car'
     where r.key = 'remind'
       and coalesce((r.value ->> 'on')::boolean, true)

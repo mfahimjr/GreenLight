@@ -23,7 +23,13 @@ It is a web app (installable on phones, works offline) with accounts and a cloud
 
 ## What the app does
 
-Seven tabs (bottom bar on phones, top bar on desktop): Trip, Camera, Service, Fuel, Bengkel, Goals and History, plus a My car page and a Breakdown button in the header.
+Built like a phone app: three tabs in a bottom bar, **Home**, **Service** and **Settings**, with pages under each and a vehicle switcher in the top bar. Several vehicles (cars and motorcycles) can be added; each has its own checks, trips, services and spending.
+
+- **Home**: tips (reminders, festive traffic, safety, road manners), car or motorcycle check, trip (plan and history), toll, parking and fuel price rates, camera check, warning light guide, goals.
+- **Service**: mileage, fuel and spending; service intervals; service history; bengkel (search and my trusted bengkel).
+- **Settings**: vehicle (photo, road tax, insurance, grant, licences), add or switch vehicle, breakdown help, email reminders, delete my data, sign out.
+
+In detail:
 
 1. **Trip** – set up the trip, then a tappable car drawing walks through five zones of checks (tyres, under the bonnet, lights and wipers, short test drive, boot and papers), each with "How to check" steps and OK / Problem / Not sure. A banner gives the go/no-go result. The trip plan shows distance, driving time, rest stops, fuel and cost (this week's official price from data.gov.my).
    Under the trip plan: **Traffic tips** (festive rush around Hari Raya, CNY, Deepavali and Christmas, Friday and Sunday traffic) and **R&R stops on the way** (on your side of the road, with the ones about every 2 hours marked).
@@ -34,7 +40,7 @@ Seven tabs (bottom bar on phones, top bar on desktop): Trip, Camera, Service, Fu
 5. **Goals** – savings goals for accessories, with a "service first" warning.
 6. **History** – past trips with the total distance.
 
-**My car:** photo (pick the part to show by dragging and zooming), details, grant (geran: plate, chassis, engine number, registration, loan), road tax and insurance (insurer, policy, NCD, helpline), drivers and licences, and account settings: sign out, delete all my data.
+**My vehicle** (Settings): photo (pick the part to show by dragging and zooming), details, grant (geran: plate, chassis, engine number, registration, loan), road tax and insurance (insurer, policy, NCD, helpline), drivers and licences, remove this vehicle.
 
 **Login page** (`/#login`): sign in, create an account, forgot password and set a new password from the reset email. Everyone must have an account to use the app; until signed in, only the login page shows.
 
@@ -53,8 +59,8 @@ The must-pass / warns-only split still needs a qualified mechanic's sign-off.
 ## Accounts, data and privacy
 
 - **An account is required.** A copy of the signed-in user's data is kept on the device (`localStorage['greenlight-1']`) so the app opens offline; signing out clears it.
-- **With an account** (email and password) each section of the app (`car`, `trip`, `checks`, `logs`, …) is one row in `user_data`. Row-level security means a user can only read and write their own rows. Signing in on a new device loads the account's data; first sign-in on a device with a car uploads it.
-- **Not stored:** photos sent to the photo check, location used for bengkel search, IC numbers. The car photo is saved to the account (rows `photo` and `photosrc` in `user_data`).
+- **With an account** (email and password) each section of the app (`vehicles`, `goals`, `shops`, `drivers`, `remind`, …) is one row in `user_data`; all per-vehicle data is in `vehicles`. Row-level security means a user can only read and write their own rows. Signing in on a new device loads the account's data; first sign-in on a device with a car uploads it.
+- **Not stored:** photos sent to the photo check, location used for bengkel search, IC numbers. Vehicle photos are saved to the account (rows `photo:<id>` and `photosrc:<id>` in `user_data`).
 - **Sent to other services:** the From and To places when you tap Work out distance (OpenStreetMap), and your email address with reminder text (Resend).
 - **Delete all my data** removes the user's rows and everything on the device. Deleting the login itself is done from the Supabase dashboard (Authentication → Users).
 - Before a public launch, add a privacy notice and consent text under PDPA 2010 (have a lawyer check the wording).

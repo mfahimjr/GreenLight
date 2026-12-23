@@ -1,26 +1,26 @@
 {
   "name": "GreenLight",
   "short_name": "GreenLight",
-  "description": "Is your car ready for the trip? Pre-trip checks, service reminders and bengkel help for Malaysian drivers.",
+  "description": "Is your car or motorcycle ready for the trip? Pre-trip checks, service reminders and bengkel help for Malaysian drivers.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#013a2b",
   "theme_color": "#0d8a2c",
   "icons": [
     {
-      "src": "/icon-192.png?v=6",
+      "src": "/icon-192.png?v=7",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png?v=6",
+      "src": "/icon-512.png?v=7",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable-512.png?v=6",
+      "src": "/icon-maskable-512.png?v=7",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

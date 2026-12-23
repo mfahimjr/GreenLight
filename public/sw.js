@@ -1,7 +1,7 @@
 // Offline support: the app shell is cached so the checklist, log, warning light guide and
 // breakdown numbers work without a signal. API calls and Supabase always go to the network.
-const CACHE = 'greenlight-v8';
-const SHELL = ['/', '/vendor/supabase-2.120.0.js', '/manifest.webmanifest', '/logo.png?v=7', '/icon-32.png?v=6', '/icon-192.png?v=6', '/rr.json'];
+const CACHE = 'greenlight-v9';
+const SHELL = ['/', '/vendor/supabase-2.120.0.js', '/manifest.webmanifest', '/logo.png?v=8', '/icon-32.png?v=7', '/icon-192.png?v=7', '/rr.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
