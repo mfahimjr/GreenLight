@@ -34,6 +34,9 @@ async function toll(a, b) {
   return { toll: p ? Math.round((+p.units || 0) * 100 + (p.nanos || 0) / 1e7) / 100 : null };
 }
 
+// A saved pin sent by the page (a favourite place), used instead of looking the place up. Malaysia only.
+const pt = (p, name) => p && Number.isFinite(+p.lat) && Number.isFinite(+p.lng) && +p.lat > 0 && +p.lat < 8 && +p.lng > 99 && +p.lng < 120 ? { lat: +p.lat, lng: +p.lng, name } : null;
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
@@ -46,8 +49,8 @@ export default async function handler(req, res) {
   let a, b;
   try {
     // One after the other: Nominatim allows one request a second per app.
-    a = await find(from);
-    b = a && await find(to);
+    a = pt(req.body?.fromAt, from) || await find(from);
+    b = a && (pt(req.body?.toAt, to) || await find(to));
   } catch (e) {
     console.error('route', e.message);
     return res.status(502).json({ error: 'The map service did not answer. Try again, or type the distance yourself.' });
