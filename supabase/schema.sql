@@ -79,3 +79,24 @@ grant execute on function public.reminder_list(text) to anon;
 -- Then, once, store the SHA-256 (hex) of the CRON_SECRET set on Vercel:
 -- insert into private.app_secret (name, hash) values ('cron', '<sha256 of CRON_SECRET>')
 --   on conflict (name) do update set hash = excluded.hash;
+
+-- Photos of receipts, road tax and insurance: a private Storage bucket with one folder per user
+-- (<user id>/<file id>.jpg). The page uploads and reads them as the signed-in user; nobody else can.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('files', 'files', false, 3145728, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "files own folder read" on storage.objects;
+create policy "files own folder read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'files' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "files own folder add" on storage.objects;
+create policy "files own folder add" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'files' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "files own folder delete" on storage.objects;
+create policy "files own folder delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'files' and (storage.foldername(name))[1] = (select auth.uid())::text);

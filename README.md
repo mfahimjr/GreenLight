@@ -11,7 +11,8 @@ It is a web app (installable on phones, works offline) with accounts and a cloud
 | `public/vendor/` | Supabase JS client (pinned, self-hosted so it works offline). |
 | `api/config.js` | Public settings for the page (Supabase URL and anon key, which features are on). |
 | `api/places.js` | Bengkel search through Google Places API (New). Key stays on the server. |
-| `api/route.js` | Trip distance, driving time and a light route line from OpenStreetMap (Nominatim + OSRM). Free, no key. |
+| `api/route.js` | Trip distance, driving time and a light route line from OpenStreetMap (Nominatim + OSRM). Free, no key. With the Google key and the Routes API enabled, it also estimates the one-way toll. |
+| `api/mosques.js` | Masjid and surau near the route line from OpenStreetMap (Overpass API). Free, no key. |
 | `public/rr.json` | R&R stops and lay-bys in Malaysia from OpenStreetMap (© OpenStreetMap contributors, ODbL), matched to the route on the device. |
 | `api/reminders.js` | Daily reminder emails through Resend, run by Vercel Cron at 08:00 Malaysia time. |
 | `api/photo-check.js` | AI photo check through Claude, with a monthly limit per user. |
@@ -72,7 +73,7 @@ You need free accounts at [supabase.com](https://supabase.com) and [vercel.com](
 ### 1. Supabase
 
 1. Create a project (choose the Singapore region for Malaysian users).
-2. **SQL Editor → New query**: paste `supabase/schema.sql` and run it.
+2. **SQL Editor → New query**: paste `supabase/schema.sql` and run it. It also creates the private Storage bucket `files` for receipt, road tax and insurance photos. Re-run it after updating: it is safe to run again.
 3. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key**.
 4. After the first Vercel deploy: **Authentication → URL Configuration**, set **Site URL** to your Vercel address (for example `https://greenlight-xxxx.vercel.app`) and add it under Redirect URLs. Confirmation and password-reset emails link there.
 
@@ -95,7 +96,7 @@ npx vercel --prod          # redeploy so the settings take effect
 ```
 
 - **Email reminders:** create a free [Resend](https://resend.com) API key. Until you verify your own domain in Resend, it only delivers to your Resend account's address. Set `CRON_SECRET` to a long random string, then in the Supabase SQL Editor store its SHA-256: `insert into private.app_secret (name, hash) values ('cron', '<sha256 hex>') on conflict (name) do update set hash = excluded.hash;`. Test it from Vercel → Settings → Cron Jobs → Run.
-- **Google Places key:** Google Cloud → enable Places API (New) → create an API key restricted to that API. Set a daily quota in Google Cloud to cap spending. The requested fields (phone, rating, opening hours) are billed at the Text Search Enterprise rate.
+- **Google Places key:** Google Cloud → enable Places API (New) → create an API key restricted to that API. Set a daily quota in Google Cloud to cap spending. The requested fields (phone, rating, opening hours) are billed at the Text Search Enterprise rate. To get toll estimates on trips, also enable the **Routes API** on the same key (toll info is billed at the Compute Routes Pro rate). If Google has no toll price for a route, the app says so and the user types it.
 - **Anthropic key:** from [console.anthropic.com](https://console.anthropic.com). The photo check uses `claude-opus-5-5` at medium effort, with server-side refusal fallback on. Each check is paid per use; `PHOTO_CHECKS_PER_MONTH` caps it per user.
 
 ## Run locally

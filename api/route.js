@@ -1,5 +1,6 @@
 // Trip distance and driving time from OpenStreetMap: Nominatim finds the two places, OSRM finds
-// the driving route. Free, no key. The places are used for this request only, never stored or logged.
+// the driving route. Free, no key. With GOOGLE_PLACES_KEY (and the Routes API enabled on it) the
+// one-way toll is estimated by Google Routes. The places are used for this request only, never stored or logged.
 import { getUser } from '../lib/supabase.js';
 
 // Nominatim's usage policy asks every app to identify itself.
@@ -12,6 +13,25 @@ async function find(q) {
   if (!r?.ok) throw new Error('geocode ' + r?.status);
   const [p] = await r.json();
   return p ? { lat: +p.lat, lng: +p.lon, name: p.display_name } : null;
+}
+
+// Google Routes toll estimate for a car, in RM. Returns { toll } (a number), { toll: null } when the route
+// has tolls with no known price, {} when there are no tolls, or undefined when it can't tell. Never throws.
+async function toll(a, b) {
+  const key = process.env.GOOGLE_PLACES_KEY;
+  if (!key) return;
+  const at = p => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+  const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'routes.travelAdvisory.tollInfo' },
+    body: JSON.stringify({ origin: at(a), destination: at(b), travelMode: 'DRIVE', extraComputations: ['TOLLS'], regionCode: 'my' }),
+  }).catch(() => null);
+  const o = r ? await r.json().catch(() => ({})) : {};
+  if (!r?.ok) { console.error('route toll', r?.status, o?.error?.status); return; }
+  const info = o.routes?.[0]?.travelAdvisory?.tollInfo;
+  if (!info) return {};
+  const p = (info.estimatedPrice || []).find(x => x.currencyCode === 'MYR');
+  return { toll: p ? Math.round((+p.units || 0) * 100 + (p.nanos || 0) / 1e7) / 100 : null };
 }
 
 export default async function handler(req, res) {
@@ -43,8 +63,9 @@ export default async function handler(req, res) {
     console.error('route', r?.status, o.code);
     return res.status(502).json({ error: 'The map service did not answer. Try again, or type the distance yourself.' });
   }
+  const t = req.body?.moto ? undefined : await toll(a, b).catch(() => undefined);
   // A light copy of the route line (at most 80 points) so the page can look for R&R stops along it.
   const line = route.geometry?.coordinates || [], step = Math.max(1, Math.ceil(line.length / 80));
   const path = line.filter((_, i) => i % step === 0 || i === line.length - 1).map(([lng, lat]) => [+lat.toFixed(4), +lng.toFixed(4)]);
-  res.status(200).json({ km: Math.max(1, Math.round(route.distance / 1000)), mins: Math.round(route.duration / 60), from: a.name, to: b.name, path });
+  res.status(200).json({ km: Math.max(1, Math.round(route.distance / 1000)), mins: Math.round(route.duration / 60), from: a.name, to: b.name, path, ...(t && { tolls: 'toll' in t, ...t }) });
 }
