@@ -6,7 +6,7 @@ import { getUser, rest } from '../lib/supabase.js';
 let client; // created on first use; reads ANTHROPIC_API_KEY
 const ai = () => (client ??= new Anthropic());
 const LIMIT = Number(process.env.PHOTO_CHECKS_PER_MONTH) || 20;
-const SUBJ = ['Warning light', 'Tyre', 'Leak or fluid', 'Engine bay', 'Wiper', 'Body damage'];
+const SUBJ = ['Warning light', 'Tyre', 'Leak or fluid', 'Engine bay', 'Wiper', 'Body damage', 'Chain'];
 const SEV = ['stop', 'soon', 'ok', 'unsure'];
 const CONF = ['High', 'Medium', 'Low'];
 
