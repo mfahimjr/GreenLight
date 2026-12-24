@@ -37,6 +37,30 @@ async function toll(a, b) {
 // A saved pin sent by the page (a favourite place), used instead of looking the place up. Malaysia only.
 const pt = (p, name) => p && Number.isFinite(+p.lat) && Number.isFinite(+p.lng) && +p.lat > 0 && +p.lat < 8 && +p.lng > 99 && +p.lng < 120 ? { lat: +p.lat, lng: +p.lng, name } : null;
 
+// A Google Maps link saved with a favourite place. Only Google Maps addresses are opened (short links are
+// followed up to 4 redirects). Uses the coordinates in the link, or else looks up the place name in it.
+const GOOGLE = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.com(\.my)?)$/;
+const inLink = u => u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)(?:,|%2C)\s*\+?(-?\d+\.\d+)/i);
+async function fromLink(link, name) {
+  let u = String(link || '').trim().slice(0, 1000), url = null;
+  for (let i = 0; i < 5 && u; i++) {
+    try { url = new URL(u); } catch { return null; }
+    if (url.protocol !== 'https:' || !GOOGLE.test(url.hostname)) return null;
+    let d = u; try { d = decodeURIComponent(u); } catch {}
+    const m = inLink(d);
+    if (m) return pt({ lat: m[1], lng: m[2] }, name);
+    if (i === 4) break;
+    const r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': UA } }).catch(() => null);
+    const next = r && r.status >= 300 && r.status < 400 && r.headers.get('location');
+    if (!next) break;
+    u = new URL(next, u).href;
+  }
+  const q = url && (url.searchParams.get('q') || url.searchParams.get('query') || (url.pathname.match(/\/maps\/place\/([^/@]+)/) || [])[1]);
+  if (!q) return null;
+  const p = await find(decodeURIComponent(q.replace(/\+/g, ' '))).catch(() => null);
+  return p && { ...p, name };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
@@ -49,8 +73,8 @@ export default async function handler(req, res) {
   let a, b;
   try {
     // One after the other: Nominatim allows one request a second per app.
-    a = pt(req.body?.fromAt, from) || await find(from);
-    b = a && (pt(req.body?.toAt, to) || await find(to));
+    a = pt(req.body?.fromAt, from) || await fromLink(req.body?.fromLink, from) || await find(from);
+    b = a && (pt(req.body?.toAt, to) || await fromLink(req.body?.toLink, to) || await find(to));
   } catch (e) {
     console.error('route', e.message);
     return res.status(502).json({ error: 'The map service did not answer. Try again, or type the distance yourself.' });
